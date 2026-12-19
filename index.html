@@ -394,14 +394,14 @@ void main(){
 }`;
 const LIT_FS = `precision highp float;
 in vec3 vP,vN,vC,vL; out vec4 o;
-uniform vec3 uCam,uSunD,uSunC,uAmb,uFogC,uEmis; uniform float uFogD,uAlpha,uExp,uWet,uDet;
+uniform vec3 uPaintOld,uPaintNew; uniform vec3 uCam,uSunD,uSunC,uAmb,uFogC,uEmis; uniform float uFogD,uAlpha,uExp,uWet,uDet;
 uniform vec4 uSpP[3],uSpD[3]; uniform vec3 uSpC[3];
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float vn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
 void main(){
   vec3 N=normalize(vN); if(!gl_FrontFacing)N=-N;
-  vec3 alb=pow(vC,vec3(2.2));
+  vec3 alb=pow(vC,vec3(2.2)); float isP=0.; {float pl=length(uPaintOld),vl=length(vC); if(pl>.01&&vl>.04&&distance(vC/vl,uPaintOld/pl)<.02) {alb=pow(clamp(uPaintNew*(vl/pl),0.,1.),vec3(2.2)); isP=1.;}}
   float dist0=length(vP-uCam);
 #ifdef INST
   float sp=vn3(vL*vec3(2.6,1.8,2.6)),sp2=vn3(vL*9.);
@@ -430,6 +430,7 @@ void main(){
     }
   }
   col+=uEmis*alb;
+  if(isP>.5){vec3 Vv=normalize(uCam-vP); vec3 Rf=reflect(-Vv,N); float fr=pow(1.-max(dot(N,Vv),0.),3.); vec3 sky=mix(uFogC*1.1,uFogC*.5+vec3(.22,.38,.75),clamp(Rf.y*1.6+.25,0.,1.)); col+=sky*(.12+.6*fr)*(.55+.45*Rf.y); col+=uSunC*pow(max(dot(Rf,uSunD),0.),60.)*.9;}
   float dist=length(vP-uCam);
   float hf=exp(-max(vP.y-uCam.y,0.)*.012);
   float f=1.-exp(-dist*uFogD*(.5+.5*hf)*(1.+.25*sin(vP.x*.02+vP.z*.017)));
@@ -786,7 +787,7 @@ function drawVegetation(cam, fwd, density, maxD) {
 /* =====================================================================
    MODULE 30: structures, expedition jeep, driving model, camera, audio, UI, game loop
    ===================================================================== */
-const PAINT = [.26, .3, .18], DK = [.06, .06, .065], STL = [.42, .43, .45], FAB = [.2, .17, .13], INT = [.13, .12, .11];
+const PAINT = [.26, .3, .18], DK = [.06, .06, .065], STL = [.42, .43, .45], FAB = [.46, .42, .34], INT = [.5, .43, .3];
 
 /* ---------- static structures ---------- */
 const statics = new B(), emis = new B(), emisRed = new B();
@@ -845,13 +846,31 @@ const TOWER = { x: ENDP.x + 18, z: ENDP.z + 8 }, CABIN = { x: ENDP.x - 22, z: EN
   /* stairs */
   for (let f = 0; f < 4; f++) { const h0 = f * H / levels * 1.25, h1 = (f + 1) * H / levels * 1.25 > H ? H : (f + 1) * H / levels * 1.25; const w0 = lerp(wb, wt, h0 / H) - .6, w1 = lerp(wb, wt, h1 / H) - .6; const dir = f % 2 ? 1 : -1; const A = [tx + dir * w0, y0 + h0, tz - w0 + (f % 2 ? 0 : 0)], C = [tx - dir * w1, y0 + h1, tz - w0]; statics.bar(A, C, 1, .08, [.3, .24, .18]); statics.bar([A[0], A[1] + 1, A[2]], [C[0], C[1] + 1, C[2]], .06, .06, STEEL); }
   /* cab */
-  const cy = y0 + H; statics.box(tx, cy + .1, tz, 7.4, .22, 7.4, [.3, .22, .15]); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; }
+  const cy = y0 + H; TOWER.fy = cy + .21; statics.box(tx, cy + .1, tz, 7.4, .22, 7.4, [.3, .22, .15]); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; }
   const R_ = [.34, .25, .17]; statics.box(tx, cy + 1.1, tz, 5.0, 1.8, 5.0, [.35, .22, .16]);
   for (const sg of [-1, 1]) { emis.box(tx + sg * 2.52, cy + 1.45, tz, .04, 1.0, 4.4, [1, .72, .4]); emis.box(tx, cy + 1.45, tz + sg * 2.52, 4.4, 1.0, .04, [1, .72, .4]); for (let i = -2; i <= 2; i++) { statics.box(tx + sg * 2.53, cy + 1.45, tz + i * .9, .06, 1.05, .07, [.2, .12, .08]); statics.box(tx + i * .9, cy + 1.45, tz + sg * 2.53, .07, 1.05, .06, [.2, .12, .08]); } }
   statics.bar([tx - 3.2, cy + 2.0, tz - 3.2], [tx, cy + 3.7, tz], .35, .12, [.14, .12, .13]); statics.bar([tx + 3.2, cy + 2.0, tz - 3.2], [tx, cy + 3.7, tz], .35, .12, [.14, .12, .13]); statics.bar([tx + 3.2, cy + 2.0, tz + 3.2], [tx, cy + 3.7, tz], .35, .12, [.14, .12, .13]); statics.bar([tx - 3.2, cy + 2.0, tz + 3.2], [tx, cy + 3.7, tz], .35, .12, [.14, .12, .13]);
   statics.box(tx, cy + 2.1, tz, 6.4, .2, 6.4, [.12, .1, .1]);
   for (let i = -3; i <= 3; i++) { statics.bar([tx + i, cy + .15, tz - 3.6], [tx + i, cy + 1.1, tz - 3.6], .06, .06, STEEL); statics.bar([tx + i, cy + .15, tz + 3.6], [tx + i, cy + 1.1, tz + 3.6], .06, .06, STEEL); statics.bar([tx - 3.6, cy + .15, tz + i], [tx - 3.6, cy + 1.1, tz + i], .06, .06, STEEL); statics.bar([tx + 3.6, cy + .15, tz + i], [tx + 3.6, cy + 1.1, tz + i], .06, .06, STEEL); }
   statics.cyl(tx, cy + 3.5, tz, .05, .05, 2.5, 5, [.5, .5, .5]); emisRed.box(tx, cy + 6.1, tz, .3, .3, .3, [1, .1, .05]);
+  { const f = cy + .21, W = [.3, .2, .12], WH = [.86, .88, .89], DKK = [.14, .14, .16];
+    statics.box(tx - 1.7, f + .25, tz - 1.4, 1.0, .5, 2.1, W); statics.box(tx - 1.7, f + .56, tz - 1.4, .92, .18, 2.0, [.82, .82, .76]); statics.box(tx - 1.7, f + .68, tz - 1.05, .94, .06, 1.3, [.55, .13, .13]); statics.box(tx - 1.7, f + .72, tz - 2.2, .6, .1, .32, [.95, .95, .92]);
+    statics.box(tx + 2.0, f + .92, tz - 1.95, .8, 1.84, .76, WH); statics.box(tx + 1.6, f + 1.1, tz - 1.95, .03, .6, .05, STEEL); statics.box(tx + 1.6, f + 1.25, tz - 1.95, .02, .02, .78, DKK);
+    statics.box(tx + 2.1, f + .45, tz + .35, .7, .9, 2.3, [.38, .27, .18]); statics.box(tx + 2.1, f + .93, tz + .35, .76, .05, 2.36, DKK); statics.box(tx + 2.1, f + .95, tz + .9, .45, .04, .5, [.6, .6, .62]);
+    for (const [bx, bz] of [[-.15, -.2], [.15, -.2], [-.15, .1], [.15, .1]]) statics.cyl(tx + 2.1 + bx * .5, f + .96, tz - .3 + bz, .08, .08, .02, 10, [.05, .05, .05]);
+    statics.box(tx + 2.25, f + 1.55, tz + .35, .4, .5, 2.2, [.34, .24, .16]);
+    statics.box(tx, f + .72, tz + 1.3, 1.2, .05, .8, W); for (const [lx, lz] of [[-.5, -.3], [.5, -.3], [-.5, .3], [.5, .3]]) statics.box(tx + lx, f + .36, tz + 1.3 + lz, .05, .72, .05, W);
+    statics.box(tx - .2, f + .45, tz + 2.0, .45, .06, .45, W); statics.box(tx - .2, f + .75, tz + 2.2, .45, .5, .05, W);
+    emis.box(tx, f + 1.72, tz, .5, .06, .5, [1, .82, .5]); emis.box(tx, f + .78, tz + 1.3, .12, .06, .12, [1, .7, .3]); }
+  { const f = cy + .21, DECK = [.36, .25, .16], ST = STEEL;
+    statics.box(tx, cy + .1, tz + 6.4, 13, .22, 5.4, DECK); for (let i = -6; i <= 6; i++) statics.box(tx + i, cy + .22, tz + 6.4, .03, .01, 5.4, [.2, .13, .08]);
+    for (const sg of [-1, 1]) { statics.bar([tx + sg * 2.6, cy - 3, tz + 2.6], [tx + sg * 6.0, cy + .1, tz + 8.9], .22, .22, ST); statics.bar([tx + sg * 2.6, cy - .3, tz + 3.6], [tx + sg * 6.2, cy, tz + 6.4], .16, .16, ST); statics.bar([tx + sg * 6.4, f, tz + 3.7], [tx + sg * 6.4, f + 1.15, tz + 3.7], .08, .08, ST); }
+    for (let i = -6; i <= 6; i++) { statics.bar([tx + i, f, tz + 9.05], [tx + i, f + 1.15, tz + 9.05], .07, .07, ST); emis.box(tx + i, f + 1.2, tz + 9.05, .1, .1, .1, [1, .8, .45]); }
+    for (let i = 0; i <= 5; i++) for (const sg of [-1, 1]) statics.bar([tx + sg * 6.4, f, tz + 3.7 + i * 1.07], [tx + sg * 6.4, f + 1.15, tz + 3.7 + i * 1.07], .07, .07, ST);
+    statics.bar([tx - 6.4, f + 1.15, tz + 3.7], [tx - 6.4, f + 1.15, tz + 9.05], .09, .09, ST); statics.bar([tx + 6.4, f + 1.15, tz + 3.7], [tx + 6.4, f + 1.15, tz + 9.05], .09, .09, ST); statics.bar([tx - 6.4, f + 1.15, tz + 9.05], [tx + 6.4, f + 1.15, tz + 9.05], .09, .09, ST); statics.bar([tx - 6.4, f + .6, tz + 9.05], [tx + 6.4, f + .6, tz + 9.05], .05, .05, ST);
+    for (const bx of [-3.5, 3.5]) { statics.box(tx + bx, f + .28, tz + 8.4, 2.2, .1, .5, [.32, .22, .14]); statics.box(tx + bx, f + .62, tz + 8.62, 2.2, .45, .08, [.32, .22, .14]); }
+    statics.bar([tx, f + .2, tz + 7.0], [tx, f + 1.3, tz + 7.0], .07, .07, [.3, .3, .32]); statics.bar([tx, f + 1.3, tz + 7.0], [tx, f + 1.5, tz + 8.0], .16, .16, [.12, .12, .14]);
+    statics.box(tx, f + 1.0, tz + 2.56, 1.1, 2.0, .06, [.28, .17, .1]); statics.box(tx + .4, f + 1.0, tz + 2.6, .05, .1, .06, [.8, .7, .3]); emis.box(tx, f + 2.15, tz + 2.6, .6, .08, .08, [1, .8, .5]); }
   /* ---- relay cabin ---- */
   const cx = CABIN.x, cz = CABIN.z, cby = wy(cx, cz);
   statics.box(cx, cby + .35, cz, 8.2, .7, 6.2, [.2, .17, .14]);
@@ -944,15 +963,28 @@ const WB = 3.1, TRK = 2.0, WR = .47, WHEELS = [[-1, 1.55], [1, 1.55], [-1, -1.55
 const jeepGeo = (function () {
   const b = new B(), g = new B(), em = new B(), emR = new B(), emA = new B(), emW = new B(), emBar = new B(), emDash = new B(), gP = new B(), emRadio = new B(), emAC = new B(), emDome = new B(), kb = new B(), hbl = new B(), eD = new B(), eP = new B();
   /* chassis + panels */
-  b.box(0, .52, -.2, 1.9, .12, 4.4, DK); b.box(0, .86, 1.5, 2.0, .68, 1.5, PAINT); b.box(0, 1.19, 1.5, 1.94, .1, 1.5, PAINT); b.box(0, 1.27, 1.3, .8, .06, .9, [.24, .28, .17]);
-  b.box(.97, .86, -.75, .08, .68, 3.0, PAINT); b.box(.975, .86, -.75, .02, .02, 3.0, DK); b.box(-.97, .86, -1.375, .08, .68, 1.75, PAINT); b.box(-.975, .86, -1.375, .02, .02, 1.75, DK);
-  b.box(0, .86, -2.2, 2.0, .68, .1, PAINT); b.box(0, 1.25, -2.2, 1.96, .08, .12, PAINT);
+  b.box(0, .52, -.2, 1.9, .12, 4.4, DK); 
+  b.box(1.0, .93, -.75, .1, .8, 3.0, PAINT); b.box(1.055, .93, -.75, .02, .03, 3.0, DK); b.box(-1.0, .93, -1.375, .1, .8, 1.75, PAINT); b.box(-1.055, .93, -1.375, .02, .03, 1.75, DK);
+  b.box(0, .93, -2.2, 2.1, .8, .1, PAINT); b.box(0, 1.33, -2.2, 2.06, .08, .14, PAINT);
   for (const [sx, z] of WHEELS) {
     b.box(sx * 1.1, 1.08, z, .22, .1, 1.2, DK); b.box(sx * 1.1, .92, z + .62, .22, .3, .1, DK); b.box(sx * 1.1, .92, z - .62, .22, .3, .1, DK); b.cylX(sx * 1.01 - .02, .47, z, .6, .05, 16, [.02, .02, .02], true);
     b.cylX(sx * .55, .47, z, .06, 1.0, 6, STL, true);
   }
   b.box(0, .5, 1.55, .5, .32, .4, STL); b.box(0, .5, -1.55, .5, .32, .4, STL); b.cylZ(0, .52, 0, .05, 3.1, 6, STL, true); b.cylZ(.62, .42, -1.5, .06, 3.9, 6, STL, true); b.cylZ(.62, .5, -1.4, .13, .9, 8, [.3, .3, .32], true); b.box(0, .62, -.3, .7, .2, 1.0, DK);
   for (const s of [-1, 1]) { b.box(s * 1.03, .58, -.5, .1, .14, 2.5, DK); b.box(s * 1.05, .7, -.5, .06, .05, 2.5, STL); }
+
+  /* ---- HUMMER H1 exterior: tall flat hood, black grille with 7 slats, brush guard, bumpers, wide flares ---- */
+  b.box(0, .95, 1.5, 2.1, .8, 1.62, PAINT); b.box(0, 1.355, 1.45, 1.5, .03, 1.2, PAINT); b.box(0, 1.37, .78, 1.9, .05, .12, DK);
+  b.box(0, .92, 2.33, 1.2, .56, .05, DK); for (let i = 0; i < 7; i++) b.box(-.45 + i * .15, .92, 2.36, .05, .5, .03, PAINT); b.box(0, 1.2, 2.34, 1.2, .05, .05, PAINT);
+  for (const s of [-1, 1]) { b.cylZ(s * .76, .95, 2.33, .15, .06, 14, STL, true); em.cylZ(s * .76, .95, 2.37, .11, .03, 14, [1, .95, .8], true); b.box(s * .86, 1.13, 2.34, .2, .1, .04, [.9, .55, .1]);
+    b.bar([s * .92, .5, 2.6], [s * .92, 1.42, 2.6], .09, .09, DK); b.bar([s * .92, 1.42, 2.6], [s * .88, 1.32, 2.26], .07, .07, DK); b.bar([s * .92, .98, 2.6], [s * .9, .98, 2.28], .06, .06, DK);
+    b.box(s * 1.13, .58, -.7, .16, .05, 2.9, DK); b.box(s * .62, .46, 2.6, .08, .1, .1, [.8, .1, .1]);
+    for (const [sx, z] of WHEELS) if (sx === s) b.box(sx * 1.13, 1.0, z, .28, .16, 1.5, PAINT); }
+  b.bar([-.92, 1.42, 2.6], [.92, 1.42, 2.6], .09, .09, DK); b.bar([-.92, .98, 2.6], [.92, .98, 2.6], .08, .08, DK); b.bar([-.92, .56, 2.6], [.92, .56, 2.6], .08, .08, DK);
+  b.box(0, .5, 2.42, 2.14, .24, .22, DK); b.box(0, .56, 2.58, .6, .22, .26, STL); b.box(0, .5, -2.42, 2.14, .26, .18, DK); b.cylZ(0, .5, -2.65, .07, .35, 8, STL, true);
+  b.box(0, 1.5, .85, 1.5, .06, .1, DK);
+  for (const s of [-1, 1]) { b.bar([s * 1.04, 1.3, .66], [s * 1.4, 1.52, .56], .05, .05, DK); b.box(s * 1.44, 1.55, .52, .06, .38, .24, DK); b.box(s * 1.475, 1.55, .52, .01, .33, .2, [.62, .68, .74]); b.box(s * .62, 1.375, 2.2, .1, .05, .16, STL); for (let i = 0; i < 5; i++) b.box(s * 1.07, 1.05 + i * .045, 1.75, .02, .02, .5, DK); }
+  b.box(1.06, 1.2, -.1, .03, .05, .17, STL); b.box(1.06, 1.2, -1.5, .03, .05, .17, STL); b.box(1.06, .62, -.6, .03, .12, .6, DK);
   /* front end */
   b.box(0, .94, 2.27, 1.02, .5, .05, DK); for (let i = -3; i <= 3; i++) b.box(i * .14, .94, 2.3, .05, .44, .02, STL);
   for (const s of [-1, 1]) { b.box(s * .72, .98, 2.26, .36, .28, .06, DK); em.box(s * .72, .98, 2.3, .28, .2, .03, [1, .96, .82]); emA.box(s * .72, .74, 2.29, .32, .08, .03, [1, .6, .1]); b.box(s * .45, .6, 2.45, .14, .12, .06, DK); em.box(s * .45, .6, 2.49, .1, .08, .02, [1, .96, .8]); b.box(s * .85, .56, 2.4, .1, .1, .12, [.8, .1, .06]); }
@@ -1005,6 +1037,7 @@ const jeepGeo = (function () {
   for (const sx of [-.5, .5]) { b.box(sx - .28, .95, -.5, .07, .24, .58, FAB); b.box(sx + .28, .95, -.5, .07, .24, .58, FAB); b.box(sx, 1.7, -.97, .28, .2, .08, FAB); for (let k = 0; k < 5; k++) b.box(sx, 1.0 + k * .1, -.93, .4, .008, .01, [.32, .28, .22]); }
   b.cyl(.92, 1.2, 1.85, .016, .007, 2.4, 6, DK); b.box(.92, 3.62, 1.85, .03, .03, .03, [.9, .68, .2]);
   b.cyl(-.88, 1.25, -2.35, .018, .01, 2.1, 6, DK); b.box(-.88, 3.37, -2.35, .03, .03, .03, [.9, .68, .2]);
+  /* roof machine gun */ b.bar([0, 2.05, -1.1], [0, 2.4, -1.0], .07, .07, DK); b.box(0, 2.47, -.95, .16, .18, .95, DK); b.bar([0, 2.49, -.45], [0, 2.49, .55], .05, .05, DK); b.box(0, 2.62, -.45, .95, .5, .04, STL); b.box(.22, 2.38, -1.05, .22, .17, .14, [.2, .22, .12]); b.box(0, 2.62, -.43, .2, .14, .03, DK);
   /* ---- HUMMER H1 military styling ---- */
   for (const [sx, z] of WHEELS) {
     b.box(sx * 1.2, 1.03, z, .26, .09, 1.55, DK); b.box(sx * 1.31, .9, z, .06, .3, 1.55, DK);
@@ -1015,6 +1048,13 @@ const jeepGeo = (function () {
   for (let k = 0; k < 5; k++) b.push().T(0, 1.283, 1.72).RY(k * PI / 5).box(0, 0, 0, .05, .006, .42, [.88, .88, .82]).pop();
   b.bar([-.62, .62, 2.5], [-.62, 1.12, 2.42], .07, .07, DK); b.bar([.62, .62, 2.5], [.62, 1.12, 2.42], .07, .07, DK); b.bar([-.62, 1.1, 2.42], [.62, 1.1, 2.42], .07, .07, DK); b.bar([-.62, .86, 2.46], [.62, .86, 2.46], .06, .06, DK);
   b.box(-.95, .98, -2.4, .16, .42, .34, [.3, .33, .2]); b.box(-.95, 1.2, -2.4, .17, .04, .2, STL);
+  /* ---- Hummer H1 tan interior: console tunnel, dash pad, wood stack, black lockbox ---- */
+  { const TAN = [.66, .56, .4], WOOD = [.34, .15, .07], BLK = [.06, .06, .065];
+    b.box(0, .91, -.2, .4, .62, 1.5, TAN); b.box(0, 1.235, .48, 1.86, .03, .62, TAN); b.box(0, 1.215, .12, .4, .02, .9, [.72, .62, .45]);
+    b.box(0, .98, .62, .42, .32, .36, BLK); b.box(0, .98, .43, .44, .3, .02, [.12, .12, .13]); b.box(0, 1.1, .43, .02, .02, .03, STL);
+    b.box(0, 1.13, .3, .46, .2, .03, TAN); b.box(0, 1.13, .285, .4, .15, .015, WOOD); b.box(0, 1.17, .278, .3, .05, .012, BLK); for (const kx of [-.12, 0, .12]) b.box(kx, 1.1, .278, .05, .05, .02, STL);
+    for (const vx of [-.62, .62]) b.box(vx, 1.2, .3, .16, .04, .03, BLK);
+    b.box(-.5, 1.17, .28, .5, .1, .02, WOOD); b.box(.48, 1.13, .28, .45, .13, .02, WOOD); }
   /* ---- Lord Shiva idol on the dashboard ---- */
   { const ix = .3, iy = 1.255, iz = .4, GOLD = [.9, .68, .2], WHT = [.93, .92, .88], HAIR = [.07, .05, .04], BLU = [.2, .32, .72], GRY = [.55, .55, .55], SNK = [.22, .3, .22];
     b.box(ix, iy + .008, iz, .15, .016, .11, GOLD); b.box(ix, iy + .024, iz, .12, .016, .085, [.75, .55, .15]);
@@ -1046,6 +1086,7 @@ const jeepGeo = (function () {
   const w = new B(); const TR = [.04, .04, .045];
   w.cylX(0, 0, 0, WR - .05, .36, 22, [.06, .06, .065], true); w.cylX(0, 0, 0, WR - .12, .395, 22, [.035, .035, .04], false);
   for (let i = 0; i < 26; i++) { const a = i / 26 * TAU; for (const sx of [-.11, .11]) { w.push().RX(a).box(sx, WR - .02, 0, .15, .07, .13, TR).pop(); } w.push().RX(a + .12).box(0, WR - .01, 0, .1, .06, .12, [.05, .05, .055]).pop(); }
+  for (let i = 0; i < 30; i++) { const a = i / 30 * TAU; w.push().RX(a).box(0, WR - .03, 0, .36, .07, .1, [.035, .035, .04]).box(.19, WR - .08, 0, .06, .1, .12, [.04, .04, .045]).box(-.19, WR - .08, 0, .06, .1, .12, [.04, .04, .045]).pop(); }
   w.cylX(0, 0, 0, .3, .3, 18, [.5, .51, .53], true); w.cylX(.06, 0, 0, .24, .2, 14, [.08, .08, .09], true);
   for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; w.push().RX(a).box(.2, .15, 0, .06, .26, .07, [.62, .63, .66]).pop(); }
   w.cylX(.2, 0, 0, .07, .08, 8, [.3, .3, .3], true); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; w.push().RX(a).cylX(.21, .13, 0, .014, .05, 5, [.8, .8, .8], true).pop(); }
@@ -1058,7 +1099,7 @@ const jeepGeo = (function () {
   /* shifter */
   const sh = new B(); sh.bar([0, 0, 0], [0, .16, 0], .035, .035, [.1, .1, .1]); sh.box(0, .17, 0, .06, .05, .06, [.05, .05, .05]);
   /* door */
-  const dr = new B(), dg = new B(); dr.box(-.04, .86, -.6, .08, .68, 1.2, PAINT); dr.box(-.04, 1.94, -.6, .07, .08, 1.2, PAINT); dr.box(-.04, 1.6, -1.18, .07, .72, .08, PAINT); dr.box(-.04, 1.6, -.02, .07, .72, .06, PAINT); dr.box(-.09, 1.12, -1.0, .05, .05, .2, STL); dr.box(.02, .95, -.6, .04, .6, 1.1, INT); dr.box(.04, 1.17, -.6, .06, .07, .8, FAB); dr.box(-.07, .5, -.6, .02, .02, 1.2, DK);
+  const dr = new B(), dg = new B(); dr.box(-.04, .93, -.6, .1, .8, 1.2, PAINT); dr.box(-.04, 1.94, -.6, .07, .08, 1.2, PAINT); dr.box(-.04, 1.6, -1.18, .07, .72, .08, PAINT); dr.box(-.04, 1.6, -.02, .07, .72, .06, PAINT); dr.box(-.09, 1.12, -1.0, .05, .05, .2, STL); dr.box(.02, .95, -.6, .04, .6, 1.1, INT); dr.box(.04, 1.17, -.6, .06, .07, .8, FAB); dr.box(-.07, .5, -.6, .02, .02, 1.2, DK);
   dg.quad([-.03, 1.25, -.06], [-.03, 1.25, -1.15], [-.03, 1.9, -1.15], [-.03, 1.9, -.06], GL);
   dr.box(.07, 1.1, -.3, .04, .05, .1, [.15, .15, .16]); dr.box(.07, 1.0, -.9, .05, .04, .2, STL);
   return { hb: new GM(hbl), edgeD: new GM(eD), edgeP: new GM(eP), emW: new GM(emW), glassP: new GM(gP), emRadio: new GM(emRadio), emAC: new GM(emAC), emDome: new GM(emDome), key: new GM(kb), body: new GM(b), glass: new GM(g), em: new GM(em), emR: new GM(emR), emA: new GM(emA), emBar: new GM(emBar), emDash: new GM(emDash), wheel: new GM(w), steer: new GM(sw), shifter: new GM(sh), door: new GM(dr), doorGlass: new GM(dg) };
@@ -1066,9 +1107,9 @@ const jeepGeo = (function () {
 
 /* ---------- vehicle state & driving model ---------- */
 const MODES = [
-  { n: 'NORMAL', tq: 1, lim: 70, grip: 1, mud: 1, steer: 1, up: 1, low: 0, max: 5, thr: 1, eb: 1, fuel: 1 },
+  { n: 'NORMAL', tq: 1.6, lim: 70, grip: 1, mud: 1, steer: 1, up: 1, low: 0, max: 5, thr: 1, eb: 1, fuel: 1 },
   { n: 'ECO', tq: .66, lim: 45, grip: 1, mud: 1, steer: .95, up: .72, low: 0, max: 5, thr: 1.7, eb: .8, fuel: .62 },
-  { n: 'SPORT', tq: 1.3, lim: 70, grip: 1, mud: 1, steer: 1.18, up: 1.4, low: 0, max: 5, thr: .75, eb: 1.2, fuel: 1.5 },
+  { n: 'SPORT', tq: 2, lim: 70, grip: 1, mud: 1, steer: 1.18, up: 1.4, low: 0, max: 5, thr: .75, eb: 1.2, fuel: 1.5 },
   { n: 'OFF-ROAD', tq: 1.05, lim: 40, grip: 1.12, mud: 1.15, steer: 1, up: .9, low: 0, max: 5, thr: 1.2, eb: 1.2, fuel: 1.15 },
   { n: 'ROCK CRAWL', tq: 1, lim: 3.3, grip: 1.12, mud: 1.2, steer: .9, up: 1, low: 1, max: 2, thr: 1.9, eb: 2.6, fuel: .8 },
   { n: 'MUD', tq: 1.1, lim: 15, grip: 1.05, mud: 1.5, steer: 1.05, up: .85, low: 0, max: 4, thr: 1.1, eb: 1.3, fuel: 1.3 },
@@ -1076,7 +1117,7 @@ const MODES = [
   { n: '4WD LOW', tq: 1, lim: 10, grip: 1.1, mud: 1.25, steer: 1, up: 1, low: 1, max: 4, thr: 1.3, eb: 2.2, fuel: 1 },
 ];
 const GR = [0, 3.9, 2.35, 1.55, 1.12, .85, .66], FINAL = 3.9, LOW = 2.7, MASS = 1900, G = 9.81;
-const GT = [0, 21.5, 10.7, 7.2, 5.4, 3.75], GCAP = [0, 11, 22, 33, 44, 63];
+const GT = [0, 21.5, 10.7, 7.2, 5.4, 3.75], GCAP = [0, 2.8, 8, 16, 28, 56];
 function gearCap(g, M) { const base = g < 0 ? 8 : GCAP[Math.min(g, 5)]; return Math.min(base * (M.low ? .55 : 1), g < 0 ? 99 : M.lim); }
 const startR = RS[7];
 const veh = {
@@ -1235,6 +1276,61 @@ function envAt(p) {
 /* =====================================================================
    MODULE 40: input, camera, rendering, HUD, touch, game flow
    ===================================================================== */
+
+/* ---- clear weather, time of day, paint colour ---- */
+const PAINTS = [['OLIVE', [.26, .3, .18]], ['DESERT', [.72, .6, .38]], ['BLACK', [.04, .04, .045]], ['YELLOW', [.95, .72, .05]], ['RED', [.65, .05, .05]], ['WHITE', [.85, .85, .85]], ['GREY', [.35, .37, .4]], ['BLUE', [.05, .2, .5]]];
+const TODS = ['AFTERNOON', 'SUNSET', 'SUNRISE', 'NIGHT']; if (SET.paint === undefined) SET.paint = 1;
+const _envAt = envAt;
+envAt = function (p) { const t = SET.tod | 0; let k; if (t === 0) k = { sunD: V.norm([-.35, .72, -.6]), sunC: [3.2, 2.9, 2.4], amb: [.34, .37, .45], fog: [.62, .72, .84], fd: .0014, top: [.22, .42, .82], exp: 1, wind: .25, night: 0 }; else if (t === 1) k = _envAt(0); else if (t === 2) k = Object.assign({}, _envAt(0), { sunD: V.norm([.55, .14, .8]), sunC: [2.4, 1.2, .95], fog: [.74, .54, .54], top: [.2, .28, .55], amb: [.15, .15, .23] }); else k = Object.assign({}, _envAt(1), { exp: 2 }); return Object.assign({}, k, { rain: 0 }); };
+(function () {
+  const st = document.createElement('style'); st.textContent = '#fx{position:fixed;left:max(8px,env(safe-area-inset-left));top:max(118px,calc(env(safe-area-inset-top) + 112px));z-index:6;display:none;flex-direction:column;gap:6px}body.playing #fx{display:flex}#fx button{pointer-events:auto;touch-action:manipulation;background:rgba(10,8,4,.62);border:1px solid #c9a24a;color:#f0dfae;border-radius:18px;padding:7px 12px;font:700 11px sans-serif;letter-spacing:.1em}'; document.head.appendChild(st);
+  const fx = document.createElement('div'); fx.id = 'fx'; const bt = document.createElement('button'), bp = document.createElement('button');
+  const lab = () => { bt.textContent = 'TIME: ' + TODS[SET.tod | 0]; bp.textContent = 'PAINT: ' + PAINTS[(SET.paint | 0) % PAINTS.length][0]; };
+  const cycT = () => { SET.tod = ((SET.tod | 0) + 1) % 4; saveSettings(); lab(); toast(TODS[SET.tod] + ' · clear sky', 1400); };
+  const cycP = () => { SET.paint = ((SET.paint | 0) + 1) % PAINTS.length; saveSettings(); lab(); };
+  bt.onclick = cycT; bp.onclick = cycP; lab(); fx.append(bt, bp); document.body.appendChild(fx);
+  document.addEventListener('keydown', e => { if (!document.body.classList.contains('playing')) return; if (e.code === 'KeyT') cycT(); if (e.code === 'KeyP') cycP(); });
+})();
+
+/* ---- GTA-style cinematic grade, flare, HUD and minimap ---- */
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '#gl{filter:contrast(1.1) saturate(1.3) brightness(1.03)}body.lowq #gl{filter:none}#cine{position:fixed;inset:0;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 55%,transparent 55%,rgba(0,0,0,.42) 100%),linear-gradient(rgba(255,150,80,.07),transparent 35%,rgba(60,90,160,.06))}#flare{position:fixed;inset:0;pointer-events:none;z-index:2;mix-blend-mode:screen;transition:opacity 1s;background:radial-gradient(circle at 24% 14%,rgba(255,225,170,.38),rgba(255,160,90,.12) 14%,transparent 30%),radial-gradient(circle at 40% 30%,rgba(255,190,120,.10),transparent 9%),radial-gradient(circle at 56% 46%,rgba(255,140,200,.08),transparent 7%)}#gta{position:fixed;left:max(8px,env(safe-area-inset-left));top:max(206px,calc(env(safe-area-inset-top) + 200px));z-index:6;display:none;gap:8px;align-items:flex-end;pointer-events:none;font:800 12px sans-serif;text-shadow:0 1px 2px #000}body.playing #gta{display:flex}#gta canvas{width:96px;height:96px;border-radius:50%;border:3px solid #ff7ad9;box-shadow:0 0 14px rgba(255,122,217,.6);background:#16282c}#gta .t{display:flex;flex-direction:column;gap:3px}#gta .c{color:#58e6ff;font-size:15px}#gta .m{color:#69e07a}#gta .h{color:#ff7ad9}';
+  document.head.appendChild(st);
+  if (SET.quality === 'low') document.body.classList.add('lowq');
+  const cine = document.createElement('div'); cine.id = 'cine'; const fl = document.createElement('div'); fl.id = 'flare'; document.body.append(cine, fl);
+  const g = document.createElement('div'); g.id = 'gta'; const cv = document.createElement('canvas'); cv.width = cv.height = 192;
+  const tx = document.createElement('div'); tx.className = 't'; tx.innerHTML = '<span class="c"></span><span class="m"></span><span class="h"></span>';
+  g.append(cv, tx); document.body.appendChild(g); const x = cv.getContext('2d'); const [eC, eM, eH] = tx.children; const T0 = [17 * 60 + 49, 19 * 60 + 42, 6 * 60 + 12, 22 * 60 + 35]; let last = 0;
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    if (!document.body.classList.contains('playing') || ts - last < 66) return; last = ts;
+    const tod = SET.tod | 0; fl.style.opacity = tod === 3 ? 0 : tod > 0 ? .9 : .6;
+    const mins = (T0[tod] + Math.floor(ts / 2000)) % 1440; eC.textContent = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
+    eM.textContent = '$' + String(24567 + Math.floor((veh.odo || 0))).padStart(8, '0'); eH.textContent = '\u2665 ' + Math.max(0, Math.min(100, Math.round(100 - (veh.dmg || 0))));
+    const dr = G_.mode === 'drive', px = dr ? veh.x : P.x, pz = dr ? veh.z : P.z; let fx = cam.dir[0], fz = cam.dir[2]; const fl_ = Math.hypot(fx, fz) || 1; fx /= fl_; fz /= fl_;
+    const sc = 1.1, W = 192, C = 96; x.save(); x.clearRect(0, 0, W, W); x.beginPath(); x.arc(C, C, C, 0, 6.2832); x.clip(); x.fillStyle = '#1b3a3a'; x.fillRect(0, 0, W, W);
+    const mx = (wx, wz) => { const dx = wx - px, dz = wz - pz; return [C + (-dx * fz + dz * fx) * sc, C - (dx * fx + dz * fz) * sc]; };
+    x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#e9e2c8'; x.lineWidth = 9; x.beginPath(); let pen = 0;
+    for (const r of RS) { if (Math.abs(r.x - px) > 110 || Math.abs(r.z - pz) > 110) { pen = 0; continue; } const q = mx(r.x, r.z); if (pen) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); pen = 1; } x.stroke();
+    const m = mx(MART.x, MART.z); x.fillStyle = '#ffd24a'; x.fillRect(m[0] - 7, m[1] - 7, 14, 14);
+    x.fillStyle = '#ff7ad9'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(C, C - 11); x.lineTo(C + 8, C + 9); x.lineTo(C, C + 4); x.lineTo(C - 8, C + 9); x.closePath(); x.fill(); x.stroke(); x.restore();
+  }
+  requestAnimationFrame(frame);
+})();
+
+/* ---- lookout tower room: climb up, bed, fridge, kitchen ---- */
+function climbUp() { sfx.click(); P.up = 1; P.x = TOWER.x; P.z = TOWER.z + 5; P.yaw = 0; P.pitch = 0; toast('The balcony. Turn around: a room with a bed, fridge and kitchen.', 4200); }
+function towerInteract() {
+  if (!P.up) return null; const tx = TOWER.x, tz = TOWER.z, d = (x, z) => Math.hypot(P.x - x, P.z - z);
+  if (P.z > tz + 7.8) return { label: 'Climb down', act: () => { sfx.click(); P.up = 0; P.x = TOWER.x; P.z = TOWER.z + 6.5; } };
+  if (P.z > tz + 3.2) return { label: 'Look at the view', act: () => { sfx.click(); toast('Forest, ridges and the sky for kilometres. Change TIME for sunrise, sunset or moon.', 4200); } };
+  if (d(tx - 1.7, tz - 1.4) < 1.9) return { label: 'Rest on the bed', act: () => { sfx.click(); toast('You lie down. The wind hums outside.', 3000); } };
+  if (d(tx + 2.0, tz - 1.95) < 1.7) return { label: 'Open the fridge', act: () => { sfx.door(); toast('Cold water, milk and a sandwich.', 2600); } };
+  if (d(tx + 2.1, tz + .35) < 1.7) return { label: 'Use the kitchen', act: () => { sfx.click(); toast('You make hot tea on the stove.', 2600); } };
+  if (d(tx, tz + 1.3) < 1.3) return { label: 'Sit at the table', act: () => { sfx.click(); toast('You sit and look out over the forest.', 2600); } };
+  return null;
+}
 const G_ = { phase: 'title', mode: 'foot', cam: 0, t: 0, ending: false, objIdx: 0, arrived: false, time: 0, maxSpeed: 0, flags: {} };
 const P = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, flash: 0, bob: 0, stepT: 0 };
 const cam = { pos: [0, 0, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 72, ly: 0, lp: 0, orbY: 0, orbP: 0, chaseYaw: 0, cin: null, view: M4.I(), proj: M4.I(), vp: M4.I() };
@@ -1316,12 +1412,13 @@ function updateTouchVis() { document.body.dataset.mode = G_.mode === 'drive' || 
 const PUMP = { x: GATE.x + 14, z: GATE.z + 8 };
 function vehLocal(x, z) { const sy = Math.sin(veh.yaw), cy = Math.cos(veh.yaw), dx = x - veh.x, dz = z - veh.z; return [dx * cy - dz * sy, dx * sy + dz * cy]; }
 function currentInteract() {
+  { const _u = towerInteract(); if (_u) return _u; }
   if (G_.phase !== 'play') return null;
   if (G_.mode === 'drive') return Math.abs(vf()) < 2.2 ? { label: 'Exit the jeep', act: startExit } : null;
   if (G_.mode !== 'foot') return null;
   const [lx, lz] = vehLocal(P.x, P.z); if (Math.abs(lx + 1.9) < 1.5 && Math.abs(lz - .1) < 1.7) return { label: 'Open door and get in', act: startEnter };
   if (Math.hypot(P.x - PUMP.x, P.z - PUMP.z) < 3 && Math.hypot(veh.x - PUMP.x, veh.z - PUMP.z) < 22) return { label: veh.fuel > 55 ? 'Fuel tank is full' : 'Refuel the jeep', act: () => { if (veh.fuel > 55) return toast('The tank is already full.'); veh.fuel = 60; toast('Refuelled to 60 L'); sfx.clunk(); } };
-  if (Math.hypot(P.x - TOWER.x, P.z - TOWER.z) < 8) return { label: 'Climb the lookout tower', act: endGame };
+  if (Math.hypot(P.x - TOWER.x, P.z - TOWER.z) < 8) return { label: 'Climb the lookout tower', act: climbUp };
   { const cp = martW(-5, 1.6); if (Math.hypot(P.x - cp[0], P.z - cp[1]) < 2.6) return { label: 'Talk to the shopkeeper', act: () => { sfx.click(); subtitle('Shopkeeper', 'Welcome to Mittal Supermarket! Take whatever you need, boss.', 4200); } }; }
   if (Math.hypot(P.x - CABIN.x, P.z - (CABIN.z + 3.3)) < 3.2) return { label: 'Try the cabin door', act: () => { sfx.creak(); subtitle('You', 'Locked. The relay has no power. The tower first.', 3600); } };
   if (Math.hypot(P.x - SHED.x, P.z - (SHED.z + 2.7)) < 3.2) return { label: 'Check the maintenance shed', act: () => { sfx.creak(); subtitle('You', 'The generator is cold. There is a fresh boot print in the mud, and it is not mine.', 5200); } };
@@ -1339,8 +1436,7 @@ function toggleEngine() {
 }
 function crankNow() {
   if (veh.eng !== 0 || G_.mode !== 'drive' || !veh.keyIn) return;
-  if (veh.failsLeft < 0) veh.failsLeft = 1 + Math.floor(Math.random() * 3);
-  veh.willFail = veh.failsLeft > 0 ? 1 : 0; if (veh.willFail) veh.failsLeft--; else veh.failsLeft = -1;
+  veh.willFail = 0; veh.failsLeft = -1;
   veh.eng = 1; veh.crank = 0; veh.stalled = 0; startCrankSound(); if (G_.objIdx < 1) setObj(1);
 }
 function toggleKey() {
@@ -1441,7 +1537,7 @@ function drawJeep(env, time) {
   const p = progLit; gl.useProgram(p); setCommon(p, env, time);
   const Mu = U(p, 'uM'), Em = U(p, 'uEmis'), Al = U(p, 'uAlpha'); gl.uniform1f(U(p, 'uDet'), .22);
   const inFP = G_.mode === 'drive' && G_.cam === 0, inEnt = G_.mode === 'enter' || G_.mode === 'exit';
-  gl.uniformMatrix4fv(Mu, false, Mveh); jeepGeo.body.draw();
+  gl.uniform3fv(U(p, 'uPaintOld'), [.26, .3, .18]); gl.uniform3fv(U(p, 'uPaintNew'), PAINTS[(SET.paint | 0) % PAINTS.length][1]); gl.uniformMatrix4fv(Mu, false, Mveh); jeepGeo.body.draw();
   /* emissives */
   const lamp = veh.light > 0 ? (veh.light === 2 ? 5.5 : 3.6) : 0, blinkOn = Math.floor(time * 2.6) % 2 === 0, brake = veh.brakeOn;
   const em = (m, k) => { if (k > 0) { gl.uniform3f(Em, k, k, k); m.draw(); } };
@@ -1460,7 +1556,7 @@ function drawJeep(env, time) {
   const gz = { P: .1, R: .0, N: -.08, D: -.16 }[veh.sel] || 0; const sh = veh.trans ? (veh.mg + 1) * -.03 : gz; m = M4.mul(Mveh, M4.T(.0, 1.3, .0 + sh)); gl.uniformMatrix4fv(Mu, false, m); jeepGeo.shifter.draw();
   if (veh.keyIn) { let km = M4.mul(Mveh, M4.T(-.34, 1.02, .31)); km = M4.mul(km, M4.RZ(-veh.keyAng)); gl.uniformMatrix4fv(Mu, false, km); jeepGeo.key.draw(); }
   /* door */
-  const ang = veh.door * 1.2; m = M4.mul(Mveh, M4.T(-1.0, 0, .72)); m = M4.mul(m, M4.RY(ang)); gl.uniformMatrix4fv(Mu, false, m); jeepGeo.door.draw();
+  const ang = veh.door * 1.2; m = M4.mul(Mveh, M4.T(-1.0, 0, .72)); m = M4.mul(m, M4.RY(ang)); gl.uniformMatrix4fv(Mu, false, m); jeepGeo.door.draw(); gl.uniform3fv(U(p, 'uPaintOld'), [0, 0, 0]);
     /* wipers */
   if (veh.wiper > 0 || veh.wiperA > .01) { const a = veh.wiperA || 0; const wm = (x) => { let q = M4.mul(Mveh, M4.T(x, 1.22, .79)); q = M4.mul(q, M4.RX(-.42)); q = M4.mul(q, M4.RZ(-.2 + a * 1.1)); return q; }; for (const x of [-.55, .1]) { gl.uniformMatrix4fv(Mu, false, wm(x)); jeepWiper.draw(); } }
   { let hm = M4.mul(Mveh, M4.T(-.22, 1.2, .15)); hm = M4.mul(hm, M4.RX(veh.hbA)); gl.uniformMatrix4fv(Mu, false, hm); jeepGeo.hb.draw(); }
@@ -1471,8 +1567,8 @@ function drawJeep(env, time) {
   if (plateFTex) drawTexQuad(plateFTex, M4.mul(Mveh, M4.mul(M4.T(0, .665, 2.486), M4.S(.46, .12, 1))), dayK + .1, false);
   if (plateRTex) drawTexQuad(plateRTex, M4.mul(M4.mul(Mveh, M4.T(.52, .575, -2.531)), M4.mul(M4.RY(PI), M4.S(.46, .12, 1))), dayK + .1, false);
   if (ffTex) { const w1 = Math.sin(time * 4) * .12, w2 = Math.sin(time * 4 + 1.3) * .12;
-    drawTexQuad(ffTex, M4.mul(M4.mul(Mveh, M4.T(.92, 3.38, 1.85 - .3)), M4.mul(M4.RY(PI / 2 + w1), M4.S(.6, .4, 1))), dayK + .15, false);
-    drawTexQuad(ffTex, M4.mul(M4.mul(Mveh, M4.T(-.88, 3.15, -2.35 - .3)), M4.mul(M4.RY(PI / 2 + w2), M4.S(.6, .4, 1))), dayK + .15, false); }
+    drawTexQuad(ffTex, M4.mul(M4.mul(Mveh, M4.T(.92, 3.25, 1.85 - .6)), M4.mul(M4.RY(PI / 2 + w1), M4.S(1.2, .7, 1))), dayK + .15, false);
+    drawTexQuad(ffTex, M4.mul(M4.mul(Mveh, M4.T(-.88, 3.0, -2.35 - .6)), M4.mul(M4.RY(PI / 2 + w2), M4.S(1.2, .7, 1))), dayK + .15, false); }
   gl.disable(gl.POLYGON_OFFSET_FILL); gl.useProgram(p);
 }
 function drawJeepGlass(env, time) {
@@ -1640,12 +1736,12 @@ function updatePlayer(dt) {
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw); let tx = (sy * fwd - cy * str), tz = (cy * fwd + sy * str); const l = Math.hypot(tx, tz); if (l > 1) { tx /= l; tz /= l; }
   P.vx += (tx * sp - P.vx) * clamp(dt * 8, 0, 1); P.vz += (tz * sp - P.vz) * clamp(dt * 8, 0, 1);
   const px0 = P.x, pz0 = P.z; P.x += P.vx * dt; P.z += P.vz * dt;
-  if (!footAllowed(P.x, P.z) && footAllowed(px0, pz0)) { if (footAllowed(P.x, pz0)) P.z = pz0; else if (footAllowed(px0, P.z)) P.x = px0; else { P.x = px0; P.z = pz0; } P.vx = P.vz = 0; }
+  if (P.up) { P.z = clamp(P.z, TOWER.z - 2.2, TOWER.z + 8.7); { const hw = P.z > TOWER.z + 2.3 ? 6.2 : 2.2; P.x = clamp(P.x, TOWER.x - hw, TOWER.x + hw); } } else if (!footAllowed(P.x, P.z) && footAllowed(px0, pz0)) { if (footAllowed(P.x, pz0)) P.z = pz0; else if (footAllowed(px0, P.z)) P.x = px0; else { P.x = px0; P.z = pz0; } P.vx = P.vz = 0; }
   /* collisions: circles + jeep footprint */
   queryCircles(P.x, P.z, 3, c => { const dx = P.x - c[0], dz = P.z - c[1], r = .42 + c[2], d2 = dx * dx + dz * dz; if (d2 < r * r && d2 > 1e-6) { const d = Math.sqrt(d2); P.x += dx / d * (r - d); P.z += dz / d * (r - d); } });
   const [lx, lz] = vehLocal(P.x, P.z); const hx = 1.25, hz = 2.5; if (Math.abs(lx) < hx && Math.abs(lz) < hz && !(veh.door > .3 && lx < 0 && lz > -.55 && lz < .75)) { const px = hx - Math.abs(lx), pz = hz - Math.abs(lz); const sy2 = Math.sin(veh.yaw), cy2 = Math.cos(veh.yaw); if (px < pz) { const s = Math.sign(lx) * px; P.x += s * cy2; P.z -= s * sy2; } else { const s = Math.sign(lz) * pz; P.x += s * sy2; P.z += s * cy2; } }
   P.x = clamp(P.x, 4, WS - 4); P.z = clamp(P.z, 4, WS - 4);
-  const gy = groundH(P.x, P.z); P.y += (gy - P.y) * clamp(dt * 14, 0, 1);
+  const gy = P.up ? TOWER.fy : groundH(P.x, P.z); P.y += (gy - P.y) * clamp(dt * 14, 0, 1);
   const spd = Math.hypot(P.vx, P.vz); P.bob += spd * dt * 3.4; if (spd > .6) { P.stepT += dt * spd; if (P.stepT > 1.5) { P.stepT = 0; P.step = 1; } }
 }
 function readInput() {
@@ -1881,7 +1977,7 @@ function hotspotAt(mx, my) {
 }
 let martSeen = 0;
 /* debugging / test hooks (no network, harmless) */
-window.__tls = { MART, martW, veh, P, G_, cam, K, input, stepVeh, setMode, ACTIONS, startGame, startEnter, endGame, RS, ROUTE_LEN, get fps() { return fpsShow; }, get tris() { return G_.tris; }, setProg(p) { PROG = p; G_.arrived = p >= 1; }, tele(x, z, yaw) { veh.x = x; veh.z = z; if (yaw != null) veh.yaw = yaw; veh.vx = veh.vz = 0; }, SET };
+window.__tls = { TOWER, MART, martW, veh, P, G_, cam, K, input, stepVeh, setMode, ACTIONS, startGame, startEnter, endGame, RS, ROUTE_LEN, get fps() { return fpsShow; }, get tris() { return G_.tris; }, setProg(p) { PROG = p; G_.arrived = p >= 1; }, tele(x, z, yaw) { veh.x = x; veh.z = z; if (yaw != null) veh.yaw = yaw; veh.vx = veh.vz = 0; }, SET };
 
 })();
 </script></body></html>
